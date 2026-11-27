@@ -1,0 +1,134 @@
+{
+  "name": "EMC · 03 · Reporte diario de ocupación",
+  "nodes": [
+    {
+      "id": "nota-reporte",
+      "name": "📌 Propósito",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-620, -160],
+      "parameters": {
+        "width": 420,
+        "height": 160,
+        "content": "## Reporte diario a Presidencia\nCada mañana consulta la disponibilidad real de stands y envía un resumen por correo al administrador.\n\n**Requiere variables de entorno en n8n:** `EMC_API_URL`, `EMC_ADMIN_EMAIL`."
+      }
+    },
+    {
+      "id": "nota-calculo",
+      "name": "📌 Cálculo",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-220, -160],
+      "parameters": {
+        "width": 320,
+        "height": 130,
+        "content": "## Cálculo\nEl nodo **Code** agrupa los stands por estado y calcula el porcentaje de ocupación (reservados + vendidos + bloqueados)."
+      }
+    },
+    {
+      "id": "schedule-diario",
+      "name": "Todos los días 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-620, 60],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *",
+              "tz": "America/La_Paz"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "obtener-stands",
+      "name": "Obtener disponibilidad",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-320, 60],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.EMC_API_URL || 'http://api:8000' }}/api/v1/publico/stands",
+        "options": {}
+      }
+    },
+    {
+      "id": "calcular-ocupacion",
+      "name": "Resumir ocupación",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [0, 60],
+      "parameters": {
+        "jsCode": "// Resumen de ocupación a partir de /publico/stands\nconst stands = $input.all().map((item) => item.json);\nconst total = stands.length;\nconst conteo = {};\nfor (const stand of stands) {\n  conteo[stand.estado] = (conteo[stand.estado] || 0) + 1;\n}\nconst ocupados = (conteo.reservado || 0) + (conteo.vendido || 0) + (conteo.bloqueado_temporal || 0);\nconst porcentaje = total ? Math.round((ocupados / total) * 100) : 0;\nconst fecha = new Date().toLocaleDateString('es-BO');\n\nconst lineas = [\n  `REPORTE DE OCUPACIÓN — ${fecha}`,\n  `Total de stands: ${total}`,\n  `Ocupación: ${porcentaje}% (${ocupados}/${total})`,\n  `Disponibles: ${conteo.disponible || 0}`,\n  `Bloqueados (30 min): ${conteo.bloqueado_temporal || 0}`,\n  `Reservados: ${conteo.reservado || 0}`,\n  `Vendidos: ${conteo.vendido || 0}`,\n  `No disponibles: ${conteo.no_disponible || 0}`,\n];\n\nreturn [{ json: { resumen: lineas.join('\\n'), porcentaje, fecha } }];"
+      }
+    },
+    {
+      "id": "gmail-reporte",
+      "name": "Enviar reporte por Gmail",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [320, 60],
+      "parameters": {
+        "operation": "send",
+        "sendTo": "={{ $env.EMC_ADMIN_EMAIL }}",
+        "subject": "=EXPOINCO 2027 · Reporte de ocupación {{ $json.fecha }}",
+        "emailType": "text",
+        "message": "={{ $json.resumen }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Todos los días 08:00": {
+      "main": [
+        [
+          {
+            "node": "Obtener disponibilidad",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Obtener disponibilidad": {
+      "main": [
+        [
+          {
+            "node": "Resumir ocupación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resumir ocupación": {
+      "main": [
+        [
+          {
+            "node": "Enviar reporte por Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "description": "Flujo 03 de EMC Producciones: reporte diario de ocupación de stands enviado por correo al administrador."
+  },
+  "tags": [
+    {
+      "name": "EMC Producciones"
+    },
+    {
+      "name": "reportes"
+    }
+  ]
+}

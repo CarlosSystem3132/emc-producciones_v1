@@ -1,0 +1,208 @@
+{
+  "name": "EMC · 01 · Envío de comunicaciones (Email / WhatsApp)",
+  "nodes": [
+    {
+      "id": "nota-entrada",
+      "name": "📌 1 · Entrada",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-620, -180],
+      "parameters": {
+        "width": 340,
+        "height": 150,
+        "content": "## 1 · Entrada\nEl backend FastAPI despacha aquí las comunicaciones ya revisadas por un humano.\n\n**Webhook:** `POST /webhook/emc-comunicacion`\n**Body JSON:** `comunicacion_id`, `canal` (email|whatsapp), `destino`, `contenido`, `empresa`, `contacto`, `evento`"
+      }
+    },
+    {
+      "id": "nota-enrutamiento",
+      "name": "📌 2 · Enrutamiento por canal",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-620, 40],
+      "parameters": {
+        "width": 340,
+        "height": 110,
+        "content": "## 2 · Enrutamiento\nEl nodo **IF** separa el flujo según `canal`. Cada rama termina en el nodo de respuesta común."
+      }
+    },
+    {
+      "id": "nota-envio",
+      "name": "📌 3 · Envío",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-220, 40],
+      "parameters": {
+        "width": 360,
+        "height": 170,
+        "content": "## 3 · Envío real\n- **Email:** credencial Gmail OAuth2 (`gmailApi`) asignada al nodo.\n- **WhatsApp:** credencial `httpHeaderAuth` con `Authorization: Bearer <WHATSAPP_TOKEN>` y variable de entorno `WHATSAPP_PHONE_NUMBER_ID`."
+      }
+    },
+    {
+      "id": "nota-respuesta",
+      "name": "📌 4 · Respuesta al backend",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [260, 40],
+      "parameters": {
+        "width": 300,
+        "height": 130,
+        "content": "## 4 · Respuesta\n`Respond to Webhook` confirma la recepción al backend (marca la comunicación como `enviada`). Si el flujo falla, el backend la marca `error`."
+      }
+    },
+    {
+      "id": "webhook-comunicacion",
+      "name": "Solicitud de envío",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-620, -20],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "emc-comunicacion",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "if-canal-email",
+      "name": "¿Canal email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [-220, -20],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-canal-email",
+              "leftValue": "={{ $json.body.canal }}",
+              "rightValue": "email",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "gmail-envio",
+      "name": "Enviar por Gmail",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [120, -120],
+      "parameters": {
+        "operation": "send",
+        "sendTo": "={{ $json.body.destino }}",
+        "subject": "EXPOINCO 2027 · Expo Inmobiliaria y Construcción",
+        "emailType": "text",
+        "message": "={{ $json.body.contenido }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "whatsapp-envio",
+      "name": "Enviar por WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [120, 100],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v21.0/{{ $env.WHATSAPP_PHONE_NUMBER_ID }}/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { messaging_product: 'whatsapp', to: $json.body.destino, type: 'text', text: { body: $json.body.contenido } } }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "respuesta-ok",
+      "name": "Respuesta OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [500, -20],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"ok\": true}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Solicitud de envío": {
+      "main": [
+        [
+          {
+            "node": "¿Canal email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Canal email?": {
+      "main": [
+        [
+          {
+            "node": "Enviar por Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enviar por WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar por Gmail": {
+      "main": [
+        [
+          {
+            "node": "Respuesta OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar por WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Respuesta OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "description": "Flujo 01 de EMC Producciones: recibe las comunicaciones aprobadas desde FastAPI y las envía por Gmail o WhatsApp Cloud API según el canal."
+  },
+  "tags": [
+    {
+      "name": "EMC Producciones"
+    },
+    {
+      "name": "comunicaciones"
+    }
+  ]
+}

@@ -1,0 +1,132 @@
+{
+  "name": "EMC · 02 · Liberación automática de reservas expiradas",
+  "nodes": [
+    {
+      "id": "nota-liberacion",
+      "name": "📌 Propósito",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-620, -160],
+      "parameters": {
+        "width": 420,
+        "height": 170,
+        "content": "## Respaldo de la liberación automática\nEl backend ya libera los bloqueos vencidos cada 60 s (tarea interna). Este flujo es un **respaldo periódico** invocable por n8n, útil para auditoría o si la tarea interna se detiene.\n\n**Requiere variables de entorno en n8n:**\n- `EMC_API_URL` (ej. `http://api:8000`)\n- `EMC_ADMIN_EMAIL` / `EMC_ADMIN_PASSWORD` (usuario admin)"
+      }
+    },
+    {
+      "id": "nota-frecuencia",
+      "name": "📌 Frecuencia",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-180, -160],
+      "parameters": {
+        "width": 320,
+        "height": 110,
+        "content": "## Frecuencia\nCada **5 minutos**. Ajusta el nodo `Cada 5 minutos` si necesitas otra cadencia (el backend tolera invocaciones repetidas)."
+      }
+    },
+    {
+      "id": "schedule-liberacion",
+      "name": "Cada 5 minutos",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-620, 60],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "login-api",
+      "name": "Autenticar en la API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-320, 60],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EMC_API_URL || 'http://api:8000' }}/api/v1/auth/login",
+        "contentType": "form-urlencoded",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "username",
+              "value": "={{ $env.EMC_ADMIN_EMAIL }}"
+            },
+            {
+              "name": "password",
+              "value": "={{ $env.EMC_ADMIN_PASSWORD }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "liberar-expiradas",
+      "name": "Liberar reservas expiradas",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [0, 60],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EMC_API_URL || 'http://api:8000' }}/api/v1/reservas/liberar-expiradas",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $json.access_token }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Cada 5 minutos": {
+      "main": [
+        [
+          {
+            "node": "Autenticar en la API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Autenticar en la API": {
+      "main": [
+        [
+          {
+            "node": "Liberar reservas expiradas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "description": "Flujo 02 de EMC Producciones: cada 5 minutos autentica en la API y libera los bloqueos de stand vencidos (respaldo de la tarea interna del backend)."
+  },
+  "tags": [
+    {
+      "name": "EMC Producciones"
+    },
+    {
+      "name": "reservas"
+    }
+  ]
+}

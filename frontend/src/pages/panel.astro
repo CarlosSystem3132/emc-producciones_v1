@@ -1,0 +1,14 @@
+---
+// Panel comercial (admin / ejecutivo / presidencia).
+// Acceso directo: /panel
+import Layout from '../layouts/Layout.astro';
+import PanelApp from '../components/panel/PanelApp';
+import '../styles/panel.css';
+---
+
+<Layout
+  title="Panel comercial | EXPOINCO 2027"
+  description="Panel de administración comercial de la Expo Inmobiliaria y Construcción EMC El Alto 2027."
+>
+  <PanelApp client:load />
+</Layout>
